@@ -17,6 +17,10 @@
             {
               "path": "patches/types-value-lifetime.patch",
               "sha256": "d139bae7d6ff2d202af529e33163c7ed5fb47b449a34ef2490fd9a98669064a9"
+            },
+            {
+              "path": "patches/cache-value-lifetime.patch",
+              "sha256": "848309c3407848cabdb11327101451295f6b51afb5dfad959839d74fa81a0006"
             }
           ],
           "recipes": ["hash-value-lifetime-v1"]

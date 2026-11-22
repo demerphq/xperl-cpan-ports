@@ -1,0 +1,26 @@
+{
+  "source_sha256": "4f0c16457c87def295a994e9c4ba397a8baafad96cefaf2d61483125f90ff974",
+  "patch_set_id": "types-value-lifetime",
+  "patch_sha256": [
+    "d139bae7d6ff2d202af529e33163c7ed5fb47b449a34ef2490fd9a98669064a9",
+    "848309c3407848cabdb11327101451295f6b51afb5dfad959839d74fa81a0006"
+  ],
+  "date": "2026-11-22",
+  "platform": "linux/x86_64-linux",
+  "xperl_version": "v5.45.5",
+  "interpreter": "XPerl 4aa6866180 with local multi goto and bundled-module fixes; non-threaded release build",
+  "tests": [
+    {
+      "command": "Apply both registry patches to the digest-verified CPAN archive; configure with PERL_SRC pointing at the XPerl build; make test",
+      "result": "pass: 37 files, 53076 tests"
+    },
+    {
+      "command": "PERL_DESTRUCT_LEVEL=2 valgrind --quiet --error-exitcode=99 xperl -Iblib/lib -Iblib/arch t/31_cache_lifetime.t",
+      "result": "pass: cache growth regression passes without Valgrind errors"
+    },
+    {
+      "command": "valgrind --quiet --error-exitcode=99 xperl -Ilib cpan/Text-CSV_XS/t/30_types.t before applying the fix",
+      "result": "fail: invalid read in cx_SetupCsv after hold_sv inserts a hash entry; exit status 99"
+    }
+  ]
+}

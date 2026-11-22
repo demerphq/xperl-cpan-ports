@@ -1,0 +1,64 @@
+--- a/CSV_XS.xs
++++ b/CSV_XS.xs
+@@ -834,9 +834,11 @@ static void cx_SetupCsv (pTHX_ csv_t *csv, HV *self, SV *pself) {
+ 	if ((svp = hv_fetchs (self, "undef_str",      FALSE)) && *svp && SvOK (*svp)) {
+ 		/*if (sv && (SvOK (sv) || (
+ 			(SvGMAGICAL (sv) && (mg_get (sv), 1) && SvOK (sv))))) {*/
+-	    hold_sv (self, "_UNDEF_STR_HELD", *svp);
+-	    csv->undef_str = (byte *)SvPV_nolen (*svp);
+-	    if (SvUTF8 (*svp))
++	    /* Holding the value can reallocate the hash entry array. */
++	    SV *undef_str = *svp;
++	    hold_sv (self, "_UNDEF_STR_HELD", undef_str);
++	    csv->undef_str = (byte *)SvPV_nolen (undef_str);
++	    if (SvUTF8 (undef_str))
+ 		csv->undef_flg = 3;
+ 	    }
+ 	else {
+@@ -845,8 +847,9 @@ static void cx_SetupCsv (pTHX_ csv_t *csv, HV *self, SV *pself) {
+ 	    }
+ 
+ 	if ((svp = hv_fetchs (self, "comment_str",    FALSE)) && *svp && SvOK (*svp)) {
+-	    hold_sv (self, "_COMMENT_STR_HELD", *svp);
+-	    csv->comment_str = (byte *)SvPV_nolen (*svp);
++	    SV *comment_str = *svp;
++	    hold_sv (self, "_COMMENT_STR_HELD", comment_str);
++	    csv->comment_str = (byte *)SvPV_nolen (comment_str);
+ 	    }
+ 	else {
+ 	    hold_sv (self, "_COMMENT_STR_HELD", NULL);
+--- /dev/null
++++ b/t/31_cache_lifetime.t
+@@ -0,0 +1,32 @@
++use strict;
++use warnings;
++
++use Test::More;
++use Text::CSV_XS;
++
++# Vary the object size so retaining a cache value crosses hash growth
++# boundaries. Rebuilding the cache must keep the value, not its entry slot.
++for my $size (0 .. 80) {
++    my $csv = Text::CSV_XS->new ({ binary => 1 });
++    $csv->{"padding_$_"} = $_ for 1 .. $size;
++
++    $csv->{undef_str} = "NULL";
++    $csv->{comment_str} = "#";
++    $csv->{_types} = pack "CCC", Text::CSV_XS::IV (),
++        Text::CSV_XS::PV (), Text::CSV_XS::NV ();
++    delete @{$csv}{qw(_CACHE _UNDEF_STR_HELD _COMMENT_STR_HELD _TYPES_HELD)};
++
++    ok ($csv->parse ("2.55,text,3.75"), "parse after cache growth at size $size");
++    is_deeply ([$csv->fields ()], [2, "text", 3.75],
++        "cached types survive at size $size");
++
++    ok ($csv->combine (undef, "text", 3.75), "combine at size $size");
++    like ($csv->string (), qr/^NULL,/, "cached undef string survives at size $size");
++
++    my $input = "# ignored\n1,text,2\n";
++    open my $fh, "<", \$input or die "Cannot open scalar input: $!";
++    is_deeply ($csv->getline ($fh), [1, "text", 2],
++        "cached comment string survives at size $size");
++}
++
++done_testing;

@@ -975,14 +975,15 @@
          "author" : "HMBRAND",
          "distribution" : "Text-CSV_XS",
          "evidence_paths" : [
-            "data/64/HMBRAND/Text-CSV_XS/evidence/types-value-lifetime-v5.45.5.json"
+            "data/64/HMBRAND/Text-CSV_XS/evidence/cache-value-lifetime-v5.45.5-linux.json"
          ],
          "index_path" : "data/64/HMBRAND/Text-CSV_XS/index.json",
          "native_files" : [
             "CSV_XS.xs"
          ],
          "patch_paths" : [
-            "data/64/HMBRAND/Text-CSV_XS/patches/types-value-lifetime.patch"
+            "data/64/HMBRAND/Text-CSV_XS/patches/types-value-lifetime.patch",
+            "data/64/HMBRAND/Text-CSV_XS/patches/cache-value-lifetime.patch"
          ],
          "patch_set" : "types-value-lifetime",
          "recipes" : [
