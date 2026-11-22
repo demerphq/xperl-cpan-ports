@@ -67,6 +67,26 @@ import. It leaves `status/SUMMARY.md` and `status/UNRESOLVED.md` unchanged;
 refresh them separately with `--rebuild`. Importing an identical receipt, or
 another receipt with the same build facts, leaves the record byte-identical.
 
+## Check bundled modules
+
+When importing or updating a module in XPerl core, compare it with this
+registry using the interpreter being developed:
+
+    /path/to/xperl/perl -I/path/to/xperl/lib bin/check-bundled --core /path/to/xperl
+
+The checker selects entries by the exact archive recorded in core's
+`Porting/Maintainers.pl` and the version in `patchlevel.h`. It verifies patch
+digests and reverses each applicable patch series on a temporary copy of
+the affected bundled files, leaving the checkout unchanged. An explicit
+`--xperl-version VERSION` selects a different target version.
+
+A `REVIEW` result means that the patch is missing or the bundled source has
+diverged. Inspect any equivalent implementation before adapting it. Keep
+fixes and regression coverage in both repositories, and update core's
+customization records when its imported files change. This check compares
+registered patch effects; it does not prove that every core customization
+has a registry entry.
+
 ## Browse build results
 
 Open [status/SUMMARY.md](status/SUMMARY.md) and search for the distribution

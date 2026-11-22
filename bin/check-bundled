@@ -1,0 +1,152 @@
+#!/usr/bin/env perl
+
+use v5.36;
+use strict;
+use warnings;
+
+use Cwd qw(abs_path);
+use Digest::SHA qw(sha256_hex);
+use File::Basename qw(dirname);
+use File::Find qw(find);
+use File::Copy qw(copy);
+use File::Path qw(make_path);
+use File::Temp qw(tempdir);
+use FindBin;
+use Getopt::Long qw(GetOptions);
+use JSON::PP qw(decode_json);
+use version;
+
+my ($core, $target_version);
+my $ports = "$FindBin::Bin/..";
+GetOptions(
+    'core=s' => \$core,
+    'ports=s' => \$ports,
+    'xperl-version=s' => \$target_version,
+) or die usage();
+die usage() unless defined $core && !@ARGV;
+
+$core = abs_path($core) // die "Cannot resolve core directory\n";
+$ports = abs_path($ports) // die "Cannot resolve ports directory\n";
+die "Cannot read registry data directory: $ports/data\n"
+    unless -d "$ports/data" && -r "$ports/data";
+do "$core/Porting/Maintainers.pl" or die "Cannot read core maintainers: $@ $!\n";
+
+if (!defined $target_version) {
+    my $header = read_file("$core/patchlevel.h");
+    my @parts = map {
+        $header =~ /^#define\s+PERL_$_\s+(\d+)\b/m
+            ? $1 : die "Cannot read PERL_$_ from patchlevel.h\n"
+    } qw(REVISION VERSION SUBVERSION);
+    $target_version = 'v' . join '.', @parts;
+}
+my $target = version->parse($target_version);
+
+# Maintainers records identify the exact imported archive, rather than a
+# similarly named directory or an approximate module version.
+my %bundled;
+my $modules = do { no warnings 'once'; \%Maintainers::Modules };
+die "Core maintainers map is empty\n" unless %$modules;
+for my $entry (values %$modules) {
+    next unless $entry->{DISTRIBUTION};
+    $bundled{$entry->{DISTRIBUTION}} = $entry;
+}
+
+my ($checked, $failed) = (0, 0);
+find({
+    no_chdir => 1,
+    wanted => sub {
+        return unless /\/index\.json\z/ && -f $_;
+        my $path = $File::Find::name;
+        my $index = decode_json(read_file($path));
+        for my $release (@{$index->{releases} // []}) {
+            my ($archive) = $release->{cpan_path} =~ m{([^/]+/[^/]+)\z};
+            my $entry = $bundled{$archive} or next;
+            my @sets = grep {
+                $target >= version->parse($_->{xperl}{min_inclusive})
+                    && $target < version->parse($_->{xperl}{max_exclusive})
+            } @{$release->{patch_sets} // []};
+            die "Overlapping patch sets for $archive\n" if @sets > 1;
+            next unless @sets;
+
+            my $directory = $entry->{FILES};
+            die "Cannot identify a single bundled directory for $archive\n"
+                unless $directory =~ m{\A(?:cpan|dist|ext)/[^\s]+\z};
+            die "Bundled directory is missing: $directory\n"
+                unless -d "$core/$directory";
+            my @patches;
+            for my $patch (@{$sets[0]{patches}}) {
+                my $patch_path = dirname($path) . '/' . $patch->{path};
+                die "Patch digest mismatch: $patch_path\n"
+                    unless sha256_hex(read_file($patch_path)) eq $patch->{sha256};
+
+                push @patches, [$patch->{path}, $patch_path];
+            }
+
+            # Later patches can change the lines an earlier patch added.
+            # Undo the complete series in reverse order on a disposable copy.
+            my $scratch = tempdir(CLEANUP => 1);
+            system('git', '-C', $scratch, 'init', '-q') == 0
+                or die "Cannot initialize scratch repository\n";
+            my %copied;
+            for my $patch (@patches) {
+                for my $reverse (0, 1) {
+                    # Both directions include the two paths of a renamed file.
+                    my @direction = $reverse ? ('--reverse') : ();
+                    open my $names, '-|', 'git', '-C', $scratch, 'apply', @direction,
+                        '--numstat', '-z', $patch->[1]
+                        or die "Cannot inspect patch: $!\n";
+                    my $stats = do { local $/; <$names> };
+                    close $names or die "Cannot inspect $patch->[1]\n";
+                    for my $row (split /\0/, $stats) {
+                        my ($relative) = $row =~ /\A[^\t]+\t[^\t]+\t(.+)\z/s;
+                        die "Invalid patch path\n" unless defined $relative
+                            && $relative !~ m{\A/|(?:\A|/)\.\.(?:/|\z)};
+                        next if $copied{$relative}++;
+                        my $source = "$core/$directory/$relative";
+                        next unless -f $source || -l $source;
+                        my $destination = "$scratch/$directory/$relative";
+                        make_path(dirname($destination));
+                        if (-l $source) {
+                            my $link = readlink($source);
+                            die "Cannot read link $source: $!\n" unless defined $link;
+                            symlink($link, $destination)
+                                or die "Cannot copy link $source: $!\n";
+                        }
+                        else {
+                            copy($source, $destination) or die "Cannot copy $source: $!\n";
+                            chmod((stat $source)[2] & 07777, $destination)
+                                or die "Cannot copy mode of $source: $!\n";
+                        }
+                    }
+                }
+            }
+
+            for my $patch (reverse @patches) {
+                ++$checked;
+                my $status = system 'git', '-C', $scratch, 'apply', '--reverse',
+                    "--directory=$directory", $patch->[1];
+                if ($status) {
+                    ++$failed;
+                    print "REVIEW $directory: $patch->[0]\n";
+                    last;
+                }
+                else {
+                    print "OK $directory: $patch->[0]\n";
+                }
+            }
+        }
+    },
+}, "$ports/data");
+
+print "Checked $checked applicable patches for $target_version\n";
+exit($failed ? 1 : 0);
+
+sub read_file ($path) {
+    open my $fh, '<:raw', $path or die "Cannot read $path: $!\n";
+    local $/;
+    return <$fh>;
+}
+
+sub usage {
+    return "usage: $0 --core CHECKOUT [--ports REGISTRY] [--xperl-version VERSION]\n";
+}
