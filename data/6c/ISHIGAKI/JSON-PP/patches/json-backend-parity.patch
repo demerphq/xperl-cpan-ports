@@ -1,0 +1,695 @@
+--- a/lib/JSON/PP.pm
++++ b/lib/JSON/PP.pm
+@@ -15,7 +15,10 @@
+ use Scalar::Util qw(blessed reftype refaddr);
+ #use Devel::Peek;
+ 
+-our $VERSION = '4.18';
++our $VERSION = '4.18_01';
++
++# XPerl revision of this module. See MODIFIED FOR XPERL in the documentation.
++our $XPERL_VERSION = 1;
+ 
+ our @EXPORT = qw(encode_json decode_json from_json to_json);
+ 
+@@ -44,6 +47,7 @@
+ 
+ use constant P_ALLOW_UNKNOWN        => 18;
+ use constant P_ALLOW_TAGS           => 19;
++use constant P_ALLOW_DUPKEYS        => 20;
+ 
+ use constant USE_B => $ENV{PERL_JSON_PP_USE_B} || 0;
+ use constant CORE_BOOL => defined &builtin::is_bool;
+@@ -69,7 +73,7 @@
+     my @xs_compati_bit_properties = qw(
+             latin1 ascii utf8 indent canonical space_before space_after allow_nonref shrink
+             allow_blessed convert_blessed relaxed allow_unknown
+-            allow_tags
++            allow_tags allow_dupkeys
+     );
+     my @pp_bit_properties = qw(
+             allow_singlequote allow_bignum loose
+@@ -99,6 +103,16 @@
+         /;
+     }
+ 
++    # As in Cpanel::JSON::XS, relaxed also allows bare and single-quoted
++    # keys and duplicate keys. Turning it off turns them off again.
++    no warnings 'redefine';
++    *relaxed = sub {
++        my $enable = defined $_[1] ? $_[1] : 1;
++        $_[0]->{PROPS}->[$_] = $enable ? 1 : 0
++            for P_RELAXED, P_ALLOW_BAREKEY, P_ALLOW_SINGLEQUOTE, P_ALLOW_DUPKEYS;
++        $_[0];
++    };
++
+ }
+ 
+ 
+@@ -476,6 +490,23 @@
+         }
+     }
+ 
++    # Cpanel::JSON::XS writes a floating point value with no fractional part
++    # as, for example, 3.0 or -0.0, so that it decodes as a float again.
++    # Return that form, or nothing when the value is not such a float. Only
++    # the SV flags say whether a value is a float, so this needs B.
++    sub _integral_float_to_json {
++        my $value = shift;
++
++        require B;
++        my $flags = B::svref_2object(\$value)->FLAGS;
++        return unless $flags & B::SVp_NOK() and !($flags & B::SVf_IOK());
++        return unless $value == int $value;
++
++        my $str = sprintf '%.15g', $value;
++        return if $str =~ /[.eE]/;
++        return "$str.0";
++    }
++
+     sub value_to_json {
+         my ($self, $value) = @_;
+ 
+@@ -489,7 +520,11 @@
+                 return $value ? 'true' : 'false';
+             }
+             elsif (_looks_like_number($value)) {
+-                return $value;
++                # JSON has no Inf or NaN. Cpanel::JSON::XS writes null for
++                # them by default, and so do we. Test a copy: arithmetic
++                # can set IOK on an integral float and hide that it is one.
++                return 'null' if (my $copy = $value) * 0 != 0;
++                return _integral_float_to_json($value) // $value;
+             }
+             return $self->string_to_json($value);
+         }
+@@ -694,7 +729,7 @@
+         @$self{qw/at ch depth/} = (0, '', 0);
+ 
+         if ( !defined $text or ref $text ) {
+-            $self->_decode_error("malformed JSON string, neither array, object, number, string or atom");
++            $self->_decode_error("malformed JSON string, neither tag, array, object, number, string or atom");
+         }
+ 
+         my $props = $self->{PROPS};
+@@ -724,9 +759,14 @@
+             ) if ($bytes > $self->{max_size});
+         }
+ 
++        # Skip a UTF-8 byte order mark, which RFC 8259 lets a parser ignore,
++        # as Cpanel::JSON::XS does. The text is UTF-8 encoded here in both
++        # modes, and offsets still count the mark.
++        $self->{at} = 3 if substr($text, 0, 3) eq "\xEF\xBB\xBF";
++
+         $self->_white(); # remove head white space
+ 
+-        $self->_decode_error("malformed JSON string, neither array, object, number, string or atom") unless defined $self->{ch}; # Is there a first character for JSON structure?
++        $self->_decode_error("malformed JSON string, neither tag, array, object, number, string or atom") unless defined $self->{ch}; # Is there a first character for JSON structure?
+ 
+         my $result = $self->_value();
+ 
+@@ -761,7 +801,7 @@
+         my $self = shift;
+         $self->_white();
+         my $ch = $self->{ch};
+-        return          if(!defined $ch);
++        $self->_decode_error("malformed JSON string, neither tag, array, object, number, string or atom") if !defined $ch;
+         return $self->_object() if($ch eq '{');
+         return $self->_array()  if($ch eq '[');
+         return $self->_tag()    if($ch eq '(');
+@@ -786,12 +826,12 @@
+             OUTER: while( defined($ch = $self->_next_chr()) ){
+ 
+                 if($ch eq $boundChar){
+-                    $self->_next_chr();
+-
+                     if ($utf16) {
+                         $self->_decode_error("missing low surrogate character in surrogate pair");
+                     }
+ 
++                    $self->_next_chr();
++
+                     utf8::decode($s) if($is_utf8);
+ 
+                     return $s;
+@@ -803,13 +843,18 @@
+                     }
+                     elsif($ch eq 'u'){ # UNICODE handling
+                         my $u = '';
++                        my $hex_at = $self->{at}; # first hex digit, for errors
+ 
+                         for(1..4){
+                             $ch = $self->_next_chr();
+-                            last OUTER if($ch !~ /[0-9a-fA-F]/);
++                            $self->_decode_error("exactly four hexadecimal digits expected", 0, $hex_at)
++                                if !defined $ch or $ch !~ /[0-9a-fA-F]/;
+                             $u .= $ch;
+                         }
+ 
++                        # Surrogate errors point just past the escape.
++                        my $after_escape = $self->{at};
++
+                         # U+D800 - U+DBFF
+                         if ($u =~ /^[dD][89abAB][0-9a-fA-F]{2}/) { # UTF-16 high surrogate?
+                             $utf16 = $u;
+@@ -817,7 +862,7 @@
+                         # U+DC00 - U+DFFF
+                         elsif ($u =~ /^[dD][c-fC-F][0-9a-fA-F]{2}/) { # UTF-16 low surrogate?
+                             unless (defined $utf16) {
+-                                $self->_decode_error("missing high surrogate character in surrogate pair");
++                                $self->_decode_error("missing high surrogate character in surrogate pair", 0, $after_escape);
+                             }
+                             $is_utf8 = 1;
+                             $s .= _decode_surrogates($utf16, $u) || next;
+@@ -825,7 +870,7 @@
+                         }
+                         else {
+                             if (defined $utf16) {
+-                                $self->_decode_error("surrogate pair expected");
++                                $self->_decode_error("surrogate pair expected", 0, $after_escape);
+                             }
+ 
+                             my $hex = hex( $u );
+@@ -841,8 +886,10 @@
+                     }
+                     else{
+                         unless ($self->{PROPS}[P_LOOSE]) {
+-                            $self->{at} -= 2;
+-                            $self->_decode_error('illegal backslash escape sequence in string');
++                            # Cpanel::JSON::XS accepts \x only in its binary mode.
++                            $self->_decode_error('illegal hex character in non-binary string')
++                                if $ch eq 'x';
++                            $self->_decode_error('illegal backslash escape sequence in string', 0, $self->{at} - 2); # at the backslash
+                         }
+                         $s .= $ch;
+                     }
+@@ -851,7 +898,6 @@
+ 
+                     if ( $ch =~ /[[:^ascii:]]/ ) {
+                         unless( $ch = $self->_is_valid_utf8($ch, \$utf8_len) ) {
+-                            $self->{at} -= 1;
+                             $self->_decode_error("malformed UTF-8 character in JSON string");
+                         }
+                         else {
+@@ -864,7 +910,6 @@
+                     if (!$self->{PROPS}[P_LOOSE]) {
+                         if ($ch =~ $invalid_char_re)  { # '/' ok
+                             if (!$self->{PROPS}[P_RELAXED] or $ch ne "\t") {
+-                                $self->{at}--;
+                                 $self->_decode_error(sprintf "invalid character 0x%X"
+                                    . " encountered while parsing JSON string",
+                                    ord $ch);
+@@ -888,35 +933,15 @@
+             if($ch eq '' or $ch =~ /\A[ \t\r\n]\z/){
+                 $ch = $self->_next_chr();
+             }
+-            elsif($self->{PROPS}[P_RELAXED] and $ch eq '/'){
+-                $ch = $self->_next_chr();
+-                if(defined $ch and $ch eq '/'){
+-                    1 while(defined($ch = $self->_next_chr()) and $ch ne "\n" and $ch ne "\r");
+-                }
+-                elsif(defined $ch and $ch eq '*'){
+-                    $ch = $self->_next_chr();
+-                    while(1){
+-                        if(defined $ch){
+-                            if($ch eq '*'){
+-                                if(defined($ch = $self->_next_chr()) and $ch eq '/'){
+-                                    $ch = $self->_next_chr();
+-                                    last;
+-                                }
+-                            }
+-                            else{
+-                                $ch = $self->_next_chr();
+-                            }
+-                        }
+-                        else{
+-                            $self->_decode_error("Unterminated comment");
+-                        }
+-                    }
+-                    next;
+-                }
+-                else{
+-                    $self->{at}--;
+-                    $self->_decode_error("malformed JSON string, neither array, object, number, string or atom");
+-                }
++            elsif ($self->{PROPS}[P_RELAXED] and $ch eq '/') {
++                # Skip a // or /* */ comment as Cpanel::JSON::XS does. Leave
++                # a lone '/' or an unterminated block for the caller to
++                # report, so both backends give the same error.
++                pos($self->{text}) = $self->{at} - 1;
++                last unless $self->{text} =~ m{\G//[^\r\n]*}gc
++                         or $self->{text} =~ m{\G/\*.*?\*/}gcs;
++                $self->{at} = pos($self->{text});
++                $ch = $self->_next_chr;
+             }
+             else{
+                 if ($self->{PROPS}[P_RELAXED] and $ch eq '#') { # correctly?
+@@ -937,7 +962,7 @@
+         my $self = shift;
+         my $a  = $_[0] || []; # you can use this code to use another array ref object.
+ 
+-        $self->_decode_error('json text or perl structure exceeds maximum nesting level (max_depth set too low?)')
++        $self->_decode_error('json text or perl structure exceeds maximum nesting level (max_depth set too low?)', 0, $self->{at})
+                                                     if (++$self->{depth} > $self->{max_depth});
+ 
+         $self->_next_chr();
+@@ -950,7 +975,7 @@
+             return $a;
+         }
+         else {
+-            while(defined($ch)){
++            while (1) {
+                 push @$a, $self->_value();
+ 
+                 $self->_white();
+@@ -974,7 +999,7 @@
+                 $self->_white();
+ 
+                 $ch = $self->{ch};
+-                if ($self->{PROPS}[P_RELAXED] and $ch eq ']') {
++                if ($self->{PROPS}[P_RELAXED] and defined $ch and $ch eq ']') {
+                     --$self->{depth};
+                     $self->_next_chr();
+                     return $a;
+@@ -983,13 +1008,12 @@
+             }
+         }
+ 
+-        $self->{at}-- if defined $ch and $ch ne '';
+         $self->_decode_error(", or ] expected while parsing array");
+     }
+ 
+     sub _tag {
+         my $self = shift;
+-        $self->_decode_error('malformed JSON string, neither array, object, number, string or atom') unless $self->{PROPS}[P_ALLOW_TAGS];
++        $self->_decode_error('malformed JSON string, neither tag, array, object, number, string or atom') unless $self->{PROPS}[P_ALLOW_TAGS];
+ 
+         $self->_next_chr();
+         $self->_white();
+@@ -1024,7 +1048,7 @@
+         my $o = $_[0] || {}; # you can use this code to use another hash ref object.
+         my $k;
+ 
+-        $self->_decode_error('json text or perl structure exceeds maximum nesting level (max_depth set too low?)')
++        $self->_decode_error('json text or perl structure exceeds maximum nesting level (max_depth set too low?)', 0, $self->{at})
+                                                 if (++$self->{depth} > $self->{max_depth});
+         $self->_next_chr();
+         $self->_white();
+@@ -1039,13 +1063,25 @@
+             return $o;
+         }
+         else {
+-            while (defined $ch) {
+-                $k = ($self->{PROPS}[P_ALLOW_BAREKEY] and $ch ne '"' and $ch ne "'") ? $self->_bareKey() : $self->_string();
++            while (1) {
++                # Like Cpanel::JSON::XS, expect a quoted key unless bare or
++                # single-quoted keys are enabled, and reject duplicate keys
++                # at the key unless allow_dupkeys is set.
++                # XS starts a bare key only at an ASCII character from A to z.
++                my $squote = $self->{PROPS}[P_ALLOW_SINGLEQUOTE];
++                my $quoted = defined $ch && ($ch eq '"' || ($squote && $ch eq "'"));
++                my $bare   = !$quoted && defined $ch && $self->{PROPS}[P_ALLOW_BAREKEY]
++                    && $ch =~ /\A[A-z]\z/;
++                $self->_decode_error($squote ? q{'"' or ''' expected} : q{'"' expected})
++                    unless $quoted || $bare;
++                my $key_at = $quoted ? $self->{at} : $self->{at} - 1; # first key character
++                $k = $quoted ? $self->_string() : $self->_bareKey();
++                $self->_decode_error('Duplicate keys not allowed', 0, $key_at)
++                    if !$self->{PROPS}[P_ALLOW_DUPKEYS] && exists $o->{$k};
+                 $self->_white();
+ 
+                 $ch = $self->{ch};
+                 if(!defined $ch or $ch ne ':'){
+-                    $self->{at}--;
+                     $self->_decode_error("':' expected");
+                 }
+ 
+@@ -1073,7 +1109,7 @@
+                 $self->_white();
+ 
+                 $ch = $self->{ch};
+-                if ($self->{PROPS}[P_RELAXED] and $ch eq '}') {
++                if ($self->{PROPS}[P_RELAXED] and defined $ch and $ch eq '}') {
+                     --$self->{depth};
+                     $self->_next_chr();
+                     if ($self->{F_HOOK}) {
+@@ -1086,7 +1122,6 @@
+ 
+         }
+ 
+-        $self->{at}-- if defined $ch and $ch ne '';
+         $self->_decode_error(", or } expected while parsing object/hash");
+     }
+ 
+@@ -1105,6 +1140,7 @@
+ 
+     sub _word {
+         my $self = shift;
++        my $start = $self->{at} - 1; # where the word begins, for errors
+         my $word =  substr($self->{text},$self->{at}-1,4);
+ 
+         if($word eq 'true'){
+@@ -1126,12 +1162,10 @@
+             }
+         }
+ 
+-        $self->{at}--; # for decode_error report
+-
+-        $self->_decode_error("'null' expected")  if ($word =~ /^n/);
+-        $self->_decode_error("'true' expected")  if ($word =~ /^t/);
+-        $self->_decode_error("'false' expected") if ($word =~ /^f/);
+-        $self->_decode_error("malformed JSON string, neither array, object, number, string or atom");
++        $self->_decode_error("'null' expected", 0, $start)  if ($word =~ /^n/);
++        $self->_decode_error("'true' expected", 0, $start)  if ($word =~ /^t/);
++        $self->_decode_error("'false' expected", 0, $start) if ($word =~ /^f/);
++        $self->_decode_error("malformed JSON string, neither tag, array, object, number, string or atom", 0, $start);
+     }
+ 
+ 
+@@ -1155,7 +1189,7 @@
+         if($ch eq '0'){
+             my $peek = substr($self->{text},$self->{at},1);
+             if($peek =~ /^[0-9a-dfA-DF]/){ # e may be valid (exponential)
+-                $self->_decode_error("malformed number (leading zero must not be followed by another digit)");
++                $self->_decode_error("malformed number (leading zero must not be followed by another digit)", 0, $self->{at});
+             }
+             $n .= $ch;
+             $ch = $self->_next_chr;
+@@ -1228,7 +1262,9 @@
+             }
+         }
+ 
+-        return $is_dec ? $v/1.0 : 0+$v;
++        # A fraction or an exponent makes a floating point value, as in
++        # Cpanel::JSON::XS, even when the value is integral.
++        return ($is_dec || $is_exp) ? $v/1.0 : 0+$v;
+     }
+ 
+     # Compute how many bytes are in the longest legal official Unicode
+@@ -1284,39 +1320,60 @@
+     }
+ 
+ 
++    # Report a decode error the way Cpanel::JSON::XS does, so the two
++    # backends give the same message for the same input. $pos is the byte
++    # index of the offending character in $self->{text}; by default it is the
++    # character the parser is looking at. The reported offset counts
++    # characters, except in utf8 mode where the input is bytes.
+     sub _decode_error {
+-        my $self   = shift;
+-        my $error  = shift;
+-        my $no_rep = shift;
+-        my $str    = defined $self->{text} ? substr($self->{text}, $self->{at}) : '';
+-        my $mess   = '';
+-        my $type   = 'U*';
+-
+-        for my $c ( unpack( $type, $str ) ) { # emulate pv_uni_display() ?
+-            my $chr_c = chr($c);
+-            $mess .=  $chr_c eq '\\' ? '\\\\'
+-                    : $chr_c =~ /[[:print:]]/ ? $chr_c
+-                    : $chr_c eq '\a' ? '\a'
+-                    : $chr_c eq '\t' ? '\t'
+-                    : $chr_c eq '\n' ? '\n'
+-                    : $chr_c eq '\r' ? '\r'
+-                    : $chr_c eq '\f' ? '\f'
+-                    : sprintf('\x{%x}', $c)
+-                    ;
+-            if ( length $mess >= 20 ) {
+-                $mess .= '...';
+-                last;
+-            }
++        my ($self, $error, $no_rep, $pos) = @_;
++
++        Carp::croak($error) if $no_rep;
++
++        my $text = defined $self->{text} ? $self->{text} : '';
++        if (!defined $pos) {
++            my $ch = $self->{ch};
++            $pos = defined $ch && $ch ne '' ? $self->{at} - 1 : $self->{at};
++        }
++        $pos = length $text if $pos > length $text;
++
++        # Without utf8 the parser works on the UTF-8 encoding of the caller's
++        # characters, so convert both the offset and the context back.
++        my $prefix = substr($text, 0, $pos);
++        my $rest   = substr($text, $pos);
++        if (!$self->{PROPS}[P_UTF8]) {
++            utf8::decode($prefix);
++            utf8::decode($rest);
+         }
++        my $offset = length $prefix;
+ 
+-        unless ( length $mess ) {
+-            $mess = '(end of string)';
++        # In utf8 mode the offset counts bytes, but XS still shows the
++        # context as decoded UTF-8, with U+FFFD for malformed bytes.
++        if ($self->{PROPS}[P_UTF8] and !utf8::decode(my $copy = $rest)) {
++            require Encode;
++            $rest = Encode::decode('UTF-8', $rest);
++        }
++        elsif ($self->{PROPS}[P_UTF8]) {
++            utf8::decode($rest);
+         }
+ 
+-        Carp::croak (
+-            $no_rep ? "$error" : "$error, at character offset $self->{at} (before \"$mess\")"
+-        );
++        Carp::croak("$error, at character offset $offset") unless length $rest;
+ 
++        # Emulate pv_uni_display() with UNI_DISPLAY_QQ and a 20 byte limit.
++        my %named = ("\\" => '\\\\', "\a" => '\a', "\t" => '\t', "\n" => '\n',
++                     "\r" => '\r', "\f" => '\f');
++        my $mess = '';
++        for my $c (split //, $rest) {
++            if (length $mess >= 20) {
++                $mess .= '...';
++                last;
++            }
++            $mess .= exists $named{$c}       ? $named{$c}
++                   : $c =~ /\A[\x20-\x7e]\z/ ? $c
++                   : sprintf('\x{%x}', ord $c);
++        }
++
++        Carp::croak("$error, at character offset $offset (before \"$mess\")");
+     }
+ 
+ 
+@@ -1979,18 +2036,19 @@
+         # neither this one...
+   ]
+ 
+-=item * C-style multiple-line '/* */'-comments (JSON::PP only)
++=item * C-style multiple-line '/* */'-comments
+ 
+ Whenever JSON allows whitespace, C-style multiple-line comments are additionally
+ allowed. Everything between C</*> and C<*/> is a comment, after which
+-more white-space and comments are allowed.
++more white-space and comments are allowed. An unterminated comment is a
++syntax error reported where it starts.
+ 
+   [
+      1, /* this comment not allowed in JSON */
+         /* neither this one... */
+   ]
+ 
+-=item * C++-style one-line '//'-comments (JSON::PP only)
++=item * C++-style one-line '//'-comments
+ 
+ Whenever JSON allows whitespace, C++-style one-line comments are additionally
+ allowed. They are terminated by the first carriage-return or line-feed
+@@ -2011,6 +2069,12 @@
+      "Hello<TAB>World", # literal <TAB> would not normally be allowed
+   ]
+ 
++=item * bare, single-quoted and duplicate keys
++
++Relaxed mode also turns on L</allow_barekey>, L</allow_singlequote> and
++L</allow_dupkeys>, as in Cpanel::JSON::XS, and turning it off turns them
++off again.
++
+ =back
+ 
+ =head2 canonical
+@@ -2398,6 +2462,18 @@
+ 
+     $json->allow_barekey->decode(qq|{foo:"bar"}|);
+ 
++=head2 allow_dupkeys
++
++    $json = $json->allow_dupkeys([$enable])
++    $enabled = $json->get_allow_dupkeys
++
++By default C<decode> rejects an object that repeats a key, with the error
++C<Duplicate keys not allowed>, as Cpanel::JSON::XS does. If C<$enable> is
++true (or missing), the last value for a repeated key wins instead.
++L</relaxed> turns this option on.
++
++    $json->allow_dupkeys->decode(qq|{"a":1,"a":2}|); # {a => 2}
++
+ =head2 allow_bignum
+ 
+     $json = $json->allow_bignum([$enable])
+@@ -2800,10 +2876,13 @@
+ 
+ Note that numerical precision has the same meaning as under Perl (so
+ binary to decimal conversion follows the same rules as in Perl, which
+-can differ to other languages). Also, your perl interpreter might expose
+-extensions to the floating point numbers of your platform, such as
+-infinities or NaN's - these cannot be represented in JSON, and it is an
+-error to pass those in.
++can differ to other languages). A floating point value with no fractional
++part is written with one, as in C<3.0> or C<-0.0>, so that it decodes as a
++floating point value again; this matches Cpanel::JSON::XS. Also, your
++perl interpreter might expose extensions to the floating point numbers of
++your platform, such as infinities or NaN's - these cannot be represented
++in JSON. JSON::PP writes them as C<null>, as Cpanel::JSON::XS does by
++default, but you should not rely on passing them in.
+ 
+ JSON::PP (and JSON::XS) trusts what you pass to C<encode> method
+ (or C<encode_json> function) is a clean, validated data structure with
+@@ -3049,6 +3128,17 @@
+ to create a new module, maybe based on L<JSON::Tiny>, which is smaller and
+ written in a much cleaner way than this module.
+ 
++=head1 MODIFIED FOR XPERL
++
++This copy of JSON::PP is modified for XPerl, based on CPAN release 4.18.
++C<$JSON::PP::XPERL_VERSION> gives its XPerl revision. XPerl changed it so
++that it behaves like L<Cpanel::JSON::XS> for the options they share, which
++lets L<XPerl::JSON> use either as its backend. See L</allow_dupkeys>,
++L</relaxed> and L</PERL -E<gt> JSON> for the visible changes.
++
++The changes are registered in the xperl-cpan-ports registry as the
++C<json-backend-parity> patch set for JSON-PP 4.18.
++
+ =head1 SEE ALSO
+ 
+ The F<json_pp> command line utility for quick experiments.
+--- a/t/011_pc_expo.t
++++ b/t/011_pc_expo.t
+@@ -22,10 +22,10 @@
+ $js  = q|[-1.234e5]|;
+ $obj = $pc->decode($js);
+ is($obj->[0], -123400, 'digit -1.234e5');
+-{ #SKIP_IF_CPANEL
++# An exponent makes a float, which encodes with a fraction as in
++# Cpanel::JSON::XS.
+ $js = $pc->encode($obj);
+-is($js,'[-123400]', 'digit -1.234e5');
+-}
++is($js,'[-123400.0]', 'digit -1.234e5');
+ 
+ $js  = q|[1.23E-4]|;
+ $obj = $pc->decode($js);
+--- a/t/122_xs_compat.t
++++ b/t/122_xs_compat.t
+@@ -0,0 +1,109 @@
++# Behaviour that JSON::PP shares with Cpanel::JSON::XS, so that code can
++# switch between the two without seeing different values or errors.
++
++use strict;
++use warnings;
++use Test::More;
++
++BEGIN { $ENV{PERL_JSON_BACKEND} = 0; }
++
++use JSON::PP;
++
++my $json = JSON::PP->new->allow_nonref;
++
++sub decode_error {
++    my ($coder, $text) = @_;
++    return eval { $coder->decode($text); 1 } ? '' : $@ =~ s/ at \S+ line \d+\.\n\z//r;
++}
++
++# Numbers
++
++is($json->encode(3.0),          '3.0',  'an integral float keeps its fraction');
++is($json->encode(-(0.0)),       '-0.0', 'negative zero keeps its sign');
++is($json->encode(3),            '3',    'an integer has no fraction');
++is($json->encode(1e15),         '1e+15', 'an exponent form is kept');
++is($json->encode(9**9**9),      'null', 'Inf encodes as null');
++is($json->encode(-sin(9**9**9)), 'null', 'NaN encodes as null');
++is($json->encode($json->decode('1e5')), '100000.0', 'an exponent decodes as a float');
++is($json->encode($json->decode('2.0')), '2.0',      'a fraction decodes as a float');
++is($json->encode($json->decode('2')),   '2',        'an integer decodes as an integer');
++
++# Byte order mark
++
++is_deeply($json->decode("\x{feff}[1]"), [1], 'a leading BOM is skipped');
++is_deeply(JSON::PP->new->utf8->decode("\xEF\xBB\xBF[1]"), [1],
++    'a leading UTF-8 BOM is skipped in utf8 mode');
++
++# Duplicate keys
++
++is(decode_error($json, '{"a":1,"a":2}'),
++    'Duplicate keys not allowed, at character offset 8 (before "a":2}")',
++    'duplicate keys are rejected at the second key');
++is_deeply(JSON::PP->new->allow_dupkeys->decode('{"a":1,"a":2}'), {a => 2},
++    'allow_dupkeys keeps the last value');
++is_deeply(JSON::PP->new->relaxed->decode('{"a":1,"a":2}'), {a => 2},
++    'relaxed allows duplicate keys');
++
++# Relaxed mode also allows bare and single-quoted keys, and turning it off
++# turns them off again.
++
++my $relaxed = JSON::PP->new->relaxed;
++is_deeply($relaxed->decode(q({a:1,'b':2})), {a => 1, b => 2}, 'relaxed keys');
++ok($relaxed->get_allow_barekey && $relaxed->get_allow_singlequote
++    && $relaxed->get_allow_dupkeys, 'relaxed enables the key options');
++$relaxed->relaxed(0);
++ok(!$relaxed->get_allow_barekey && !$relaxed->get_allow_singlequote
++    && !$relaxed->get_allow_dupkeys, 'relaxed(0) disables them');
++
++# Comments in relaxed mode
++
++my $loose = JSON::PP->new->relaxed;
++is_deeply($loose->decode("[1, // two\n 2, /* three */ 3]"), [1, 2, 3], 'C and C++ comments');
++is(decode_error($loose, '[1/*2]'),
++    ', or ] expected while parsing array, at character offset 2 (before "/*2]")',
++    'an unterminated comment is reported where it starts');
++
++# Errors give the same text and offset as Cpanel::JSON::XS
++
++my @errors = (
++    ['',            'malformed JSON string, neither tag, array, object, number, string or atom, at character offset 0'],
++    ['[',           'malformed JSON string, neither tag, array, object, number, string or atom, at character offset 1'],
++    ['{',           q('"' expected, at character offset 1)],
++    ['{a:1}',       q('"' expected, at character offset 1 (before "a:1}"))],
++    ['{"a":1,}',    q('"' expected, at character offset 7 (before "}"))],
++    ['[1,]',        'malformed JSON string, neither tag, array, object, number, string or atom, at character offset 3 (before "]")'],
++    ['[1 2]',       ', or ] expected while parsing array, at character offset 3 (before "2]")'],
++    ['[01]',        'malformed number (leading zero must not be followed by another digit), at character offset 2 (before "1]")'],
++    ['[tru]',       q('true' expected, at character offset 1 (before "tru]"))],
++    ['[fals]',      q('false' expected, at character offset 1 (before "fals]"))],
++    ['[1] x',       'garbage after JSON object, at character offset 4 (before "x")'],
++    ['"\x"',        'illegal hex character in non-binary string, at character offset 2 (before "x"")'],
++    ['"\q"',        'illegal backslash escape sequence in string, at character offset 1 (before "\\\\q"")'],
++    ['"\u12"',      'exactly four hexadecimal digits expected, at character offset 3 (before "12"")'],
++    ['["\ud800"]',  'missing low surrogate character in surrogate pair, at character offset 8 (before ""]")'],
++    ['["\udc00"]',  'missing high surrogate character in surrogate pair, at character offset 8 (before ""]")'],
++    ["[\"\x01\"]",  'invalid character 0x1 encountered while parsing JSON string, at character offset 2 (before "\x{1}"]")'],
++    ['"abc',        'unexpected end of string while parsing JSON string, at character offset 4'],
++);
++for my $case (@errors) {
++    my ($text, $expected) = @$case;
++    is(decode_error($json, $text), $expected, "error for '$text'");
++}
++
++is(decode_error(JSON::PP->new->max_depth(2), '[[[1]]]'),
++    'json text or perl structure exceeds maximum nesting level (max_depth set too low?), at character offset 3 (before "1]]]")',
++    'nesting error points past the bracket');
++
++# Offsets count characters, and bytes in utf8 mode.
++
++is(decode_error($json, qq(["\x{e9}",x])),
++    'malformed JSON string, neither tag, array, object, number, string or atom, at character offset 5 (before "x]")',
++    'offsets count characters');
++is(decode_error(JSON::PP->new->utf8, qq(["\xC3\xA9",x])),
++    'malformed JSON string, neither tag, array, object, number, string or atom, at character offset 6 (before "x]")',
++    'offsets count bytes in utf8 mode');
++is(decode_error(JSON::PP->new->utf8, qq(["a",x\xC3\xA9])),
++    qq(malformed JSON string, neither tag, array, object, number, string or atom, at character offset 5 (before "x\\x{e9}]")),
++    'utf8 mode shows the context as characters');
++
++done_testing;

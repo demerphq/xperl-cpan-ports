@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "distribution": "JSON-PP",
+  "releases": [
+    {
+      "version": "4.18",
+      "cpan_path": "I/IS/ISHIGAKI/JSON-PP-4.18.tar.gz",
+      "source_sha256": "9c7bcb238183c4240db5548b1910ce8428e0464d05e413df5893998e67bf602c",
+      "patch_sets": [
+        {
+          "id": "json-backend-parity",
+          "purpose": "compatibility",
+          "xperl": {
+            "min_inclusive": "v5.45.5",
+            "max_exclusive": "v5.46.0"
+          },
+          "patches": [
+            {
+              "path": "patches/json-backend-parity.patch",
+              "sha256": "e9eccdc075ff38a3d2872a1f3e10f641c3a24c5d7c93abd1009929844eaef706"
+            }
+          ],
+          "recipes": []
+        }
+      ]
+    }
+  ]
+}

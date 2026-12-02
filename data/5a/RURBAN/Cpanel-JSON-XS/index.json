@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "distribution": "Cpanel-JSON-XS",
+  "releases": [
+    {
+      "version": "4.43",
+      "cpan_path": "R/RU/RURBAN/Cpanel-JSON-XS-4.43.tar.gz",
+      "source_sha256": "dce8233e2825abc297e86fe4d9b52b69105888349efa8ec1465ae21ff87adec5",
+      "patch_sets": [
+        {
+          "id": "compact-hash-and-json-parity",
+          "purpose": "compatibility",
+          "xperl": {
+            "min_inclusive": "v5.45.5",
+            "max_exclusive": "v5.46.0"
+          },
+          "patches": [
+            {
+              "path": "patches/hash-entry-snapshots.patch",
+              "sha256": "aa9575b6fd9fa6c9c0c7e1c8a8056e180eb05b200fabcb89483378752d38ec31"
+            },
+            {
+              "path": "patches/json-backend-parity.patch",
+              "sha256": "e8a0e966025539acc7ba3a4bc3f37e058159cf830dccad8c8df066ec42d5a959"
+            }
+          ],
+          "recipes": ["hash-entry-traversal-v1"]
+        }
+      ]
+    }
+  ]
+}

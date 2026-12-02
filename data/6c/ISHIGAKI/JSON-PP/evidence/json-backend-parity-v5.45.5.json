@@ -1,0 +1,16 @@
+{
+  "source_sha256": "9c7bcb238183c4240db5548b1910ce8428e0464d05e413df5893998e67bf602c",
+  "patch_set_id": "json-backend-parity",
+  "patch_sha256": "e9eccdc075ff38a3d2872a1f3e10f641c3a24c5d7c93abd1009929844eaef706",
+  "date": "2026-12-02",
+  "platform": "linux/x86_64-linux",
+  "xperl_version": "v5.45.5",
+  "xperl_commit": "c42568d4272df47ec90ff2a9bf3a1e93c2130279",
+  "tests": [
+    {
+      "command": "patch -p1, then perl Makefile.PL && make && make test",
+      "interpreter": "XPerl v5.45.5",
+      "result": "pass: 66 test files, 25932 tests"
+    }
+  ]
+}

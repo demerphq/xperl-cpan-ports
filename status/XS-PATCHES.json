@@ -195,6 +195,26 @@
          "version" : "6.57"
       },
       {
+         "author" : "RURBAN",
+         "distribution" : "Cpanel-JSON-XS",
+         "evidence_paths" : [
+            "data/5a/RURBAN/Cpanel-JSON-XS/evidence/compact-hash-and-json-parity-v5.45.5.json"
+         ],
+         "index_path" : "data/5a/RURBAN/Cpanel-JSON-XS/index.json",
+         "native_files" : [
+            "XS.xs"
+         ],
+         "patch_paths" : [
+            "data/5a/RURBAN/Cpanel-JSON-XS/patches/hash-entry-snapshots.patch",
+            "data/5a/RURBAN/Cpanel-JSON-XS/patches/json-backend-parity.patch"
+         ],
+         "patch_set" : "compact-hash-and-json-parity",
+         "recipes" : [
+            "hash-entry-traversal-v1"
+         ],
+         "version" : "4.43"
+      },
+      {
          "author" : "NANIS",
          "distribution" : "Crypt-SSLeay",
          "evidence_paths" : [

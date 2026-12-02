@@ -1,0 +1,24 @@
+{
+  "source_sha256": "dce8233e2825abc297e86fe4d9b52b69105888349efa8ec1465ae21ff87adec5",
+  "patch_set_id": "compact-hash-and-json-parity",
+  "patch_sha256": [
+    "aa9575b6fd9fa6c9c0c7e1c8a8056e180eb05b200fabcb89483378752d38ec31",
+    "e8a0e966025539acc7ba3a4bc3f37e058159cf830dccad8c8df066ec42d5a959"
+  ],
+  "date": "2026-12-02",
+  "platform": "linux/x86_64-linux",
+  "xperl_version": "v5.45.5",
+  "xperl_commit": "c42568d4272df47ec90ff2a9bf3a1e93c2130279",
+  "tests": [
+    {
+      "command": "make test TEST_FILES=t/compact-hash.t, unpatched release plus that test",
+      "interpreter": "XPerl v5.45.5",
+      "result": "fail: the hash-entry snapshot fix is required"
+    },
+    {
+      "command": "patch -p1 with both patches, then perl Makefile.PL && make && make test",
+      "interpreter": "XPerl v5.45.5",
+      "result": "pass: 62 test files, 2969 tests"
+    }
+  ]
+}
