@@ -1,0 +1,44 @@
+--- a/Unicode/Unicode.pm
++++ b/Unicode/Unicode.pm
+@@ -5,6 +5,9 @@
+ 
+ our $VERSION = '2.21';
+ 
++# XPerl revision of this module. See MODIFIED FOR XPERL in the documentation.
++our $XPERL_VERSION = 1;
++
+ use XSLoader;
+ XSLoader::load( __PACKAGE__, $VERSION );
+ 
+@@ -256,6 +259,18 @@
+ 
+ Consider that "division by zero" of Encode :)
+ 
++=head1 MODIFIED FOR XPERL
++
++This copy of Encode::Unicode is modified for XPerl, based on CPAN release
++Encode 3.25. C<$Encode::Unicode::XPERL_VERSION> gives its XPerl revision.
++XPerl changed it so that a decoder called with C<STOP_AT_PARTIAL> keeps a
++code unit split across two reads for the next call instead of reporting
++it as a partial character. Input that really ends inside a code unit is
++still reported. Nonblocking C<:encoding> reads depend on this.
++
++The change is registered in the xperl-cpan-ports registry as the
++C<stop-at-partial-code-unit> patch set for Encode 3.25.
++
+ =head1 SEE ALSO
+ 
+ L<Encode>, L<Encode::Unicode::UTF7>, L<https://www.unicode.org/glossary/>,
+--- a/Unicode/Unicode.xs
++++ b/Unicode/Unicode.xs
+@@ -340,7 +340,9 @@
+ 	SvCUR_set(result, d - (U8 *)SvPVX(result));
+     }
+ 
+-    if (s < e) {
++    /* A caller reading a stream asks to keep an incomplete code unit for
++     * the next call; it is not an error until the input ends. */
++    if (s < e && !(check & ENCODE_STOP_AT_PARTIAL)) {
+ 	/* unlikely to happen because it's fixed-length -- dankogai */
+         if (check & ENCODE_DIE_ON_ERR)
+             croak("%" SVf ":Partial character", SVfARG(name));

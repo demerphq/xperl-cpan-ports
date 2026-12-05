@@ -1,0 +1,21 @@
+{
+  "source_sha256": "28a83ef0e6a9740326e9a3e4cc523b1f1129d7692e580a2005a6117c646dfca7",
+  "patch_set_id": "stop-at-partial-code-unit",
+  "patch_sha256": "2213caa702ea49d6084bc2ecb0906472c34ce15d4e03eae95b006cfd2e0e8790",
+  "date": "2026-12-05",
+  "platform": "linux/x86_64-linux-thread-multi",
+  "xperl_version": "v5.45.5",
+  "xperl_commit": "dd68fa429436a5592f60bba09134e9af7577c708",
+  "tests": [
+    {
+      "command": "patch -p1, then perl Makefile.PL && make && make test",
+      "interpreter": "XPerl v5.45.5",
+      "result": "pass: 45 test files, 7769 tests"
+    },
+    {
+      "command": "patch -p1, then perl Makefile.PL && make && make test",
+      "interpreter": "perl v5.36.3",
+      "result": "pass: 45 test files, 7769 tests"
+    }
+  ]
+}

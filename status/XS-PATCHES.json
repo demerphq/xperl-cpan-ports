@@ -368,6 +368,23 @@
          "version" : "0.19"
       },
       {
+         "author" : "DANKOGAI",
+         "distribution" : "Encode",
+         "evidence_paths" : [
+            "data/e4/DANKOGAI/Encode/evidence/stop-at-partial-code-unit-v5.45.5.json"
+         ],
+         "index_path" : "data/e4/DANKOGAI/Encode/index.json",
+         "native_files" : [
+            "Unicode/Unicode.xs"
+         ],
+         "patch_paths" : [
+            "data/e4/DANKOGAI/Encode/patches/stop-at-partial-code-unit.patch"
+         ],
+         "patch_set" : "stop-at-partial-code-unit",
+         "recipes" : [],
+         "version" : "3.25"
+      },
+      {
          "author" : "LNATION",
          "distribution" : "Ex-Op",
          "evidence_paths" : [

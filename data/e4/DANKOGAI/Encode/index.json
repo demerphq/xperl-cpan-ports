@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "distribution": "Encode",
+  "releases": [
+    {
+      "version": "3.25",
+      "cpan_path": "D/DA/DANKOGAI/Encode-3.25.tar.gz",
+      "source_sha256": "28a83ef0e6a9740326e9a3e4cc523b1f1129d7692e580a2005a6117c646dfca7",
+      "patch_sets": [
+        {
+          "id": "stop-at-partial-code-unit",
+          "purpose": "compatibility",
+          "xperl": {
+            "min_inclusive": "v5.45.5",
+            "max_exclusive": "v5.46.0"
+          },
+          "patches": [
+            {
+              "path": "patches/stop-at-partial-code-unit.patch",
+              "sha256": "2213caa702ea49d6084bc2ecb0906472c34ce15d4e03eae95b006cfd2e0e8790"
+            }
+          ],
+          "recipes": []
+        }
+      ]
+    }
+  ]
+}
