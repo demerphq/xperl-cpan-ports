@@ -1,0 +1,26 @@
+{
+  "source_sha256": "bcd2848b72df290b5e984fae8b1a6ca96f6d072003cf222389a8c9e8e1c570cd",
+  "patch_set_id": "keep-split-character-on-would-block",
+  "patch_sha256": "6da1273c4b2dec3b917533eab383a155b79b14eecd49be1bb57a06cdde7a9a41",
+  "date": "2026-12-05",
+  "platform": "linux/x86_64-linux-thread-multi",
+  "xperl_version": "v5.45.5",
+  "xperl_commit": "dd68fa429436a5592f60bba09134e9af7577c708",
+  "tests": [
+    {
+      "command": "patch -p1, then perl Makefile.PL && make && make test",
+      "interpreter": "XPerl v5.45.5",
+      "result": "pass"
+    },
+    {
+      "command": "patch -p1, then perl Makefile.PL && make && make test",
+      "interpreter": "perl v5.36.3",
+      "result": "pass; t/async.t skips without nonblocking PerlIO"
+    },
+    {
+      "command": "perl -Iblib/lib -Iblib/arch t/nonblocking.t",
+      "interpreter": "perl v5.10.1",
+      "result": "pass"
+    }
+  ]
+}

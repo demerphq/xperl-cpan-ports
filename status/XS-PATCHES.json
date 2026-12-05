@@ -825,6 +825,23 @@
          "version" : "1.31"
       },
       {
+         "author" : "LEONT",
+         "distribution" : "PerlIO-utf8_strict",
+         "evidence_paths" : [
+            "data/f0/LEONT/PerlIO-utf8_strict/evidence/keep-split-character-on-would-block-v5.45.5.json"
+         ],
+         "index_path" : "data/f0/LEONT/PerlIO-utf8_strict/index.json",
+         "native_files" : [
+            "utf8_strict.xs"
+         ],
+         "patch_paths" : [
+            "data/f0/LEONT/PerlIO-utf8_strict/patches/keep-split-character-on-would-block.patch"
+         ],
+         "patch_set" : "keep-split-character-on-would-block",
+         "recipes" : [],
+         "version" : "0.010"
+      },
+      {
          "author" : "XSAWYERX",
          "distribution" : "Ref-Util-XS",
          "evidence_paths" : [

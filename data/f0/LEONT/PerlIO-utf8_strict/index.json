@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "distribution": "PerlIO-utf8_strict",
+  "releases": [
+    {
+      "version": "0.010",
+      "cpan_path": "L/LE/LEONT/PerlIO-utf8_strict-0.010.tar.gz",
+      "source_sha256": "bcd2848b72df290b5e984fae8b1a6ca96f6d072003cf222389a8c9e8e1c570cd",
+      "patch_sets": [
+        {
+          "id": "keep-split-character-on-would-block",
+          "purpose": "compatibility",
+          "xperl": {
+            "min_inclusive": "v5.45.5",
+            "max_exclusive": "v5.46.0"
+          },
+          "patches": [
+            {
+              "path": "patches/keep-split-character-on-would-block.patch",
+              "sha256": "6da1273c4b2dec3b917533eab383a155b79b14eecd49be1bb57a06cdde7a9a41"
+            }
+          ],
+          "recipes": []
+        }
+      ]
+    }
+  ]
+}
