@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "distribution": "IO-Socket-SSL",
+  "releases": [
+    {
+      "version": "2.099",
+      "cpan_path": "S/SU/SULLR/IO-Socket-SSL-2.099.tar.gz",
+      "source_sha256": "a0be800ff4852b1567ee5500e772417ad7a360abff80c01b5b875c15d44be832",
+      "patch_sets": [
+        {
+          "id": "free-builtin-dh",
+          "purpose": "compatibility",
+          "xperl": {
+            "min_inclusive": "v5.45.5",
+            "max_exclusive": "v5.46.0"
+          },
+          "patches": [
+            {
+              "path": "patches/free-builtin-dh.patch",
+              "sha256": "bdaa6430d614fb79e06f109d797ed3fa06228c7328bd2519d1526dabcf7614bb"
+            }
+          ],
+          "recipes": []
+        }
+      ]
+    }
+  ]
+}

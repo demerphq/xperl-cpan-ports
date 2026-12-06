@@ -1,0 +1,26 @@
+{
+  "source_sha256": "a0be800ff4852b1567ee5500e772417ad7a360abff80c01b5b875c15d44be832",
+  "patch_set_id": "free-builtin-dh",
+  "patch_sha256": "bdaa6430d614fb79e06f109d797ed3fa06228c7328bd2519d1526dabcf7614bb",
+  "date": "2026-12-06",
+  "platform": "linux/x86_64-linux-thread-multi",
+  "xperl_version": "v5.45.5",
+  "xperl_commit": "c42568d4272df47ec90ff2a9bf3a1e93c2130279",
+  "tests": [
+    {
+      "command": "patch -p1, then perl Makefile.PL && make && make test",
+      "interpreter": "XPerl v5.45.5",
+      "result": "pass"
+    },
+    {
+      "command": "patch -p1, then perl Makefile.PL && make && make test",
+      "interpreter": "perl v5.38.2",
+      "result": "pass"
+    },
+    {
+      "command": "perl -Iblib/lib t/builtin_dh.t, unpatched lib",
+      "interpreter": "perl v5.38.2",
+      "result": "fail: the default SSL_dh is a long-lived DH*"
+    }
+  ]
+}
