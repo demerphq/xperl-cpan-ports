@@ -371,7 +371,7 @@
          "author" : "DANKOGAI",
          "distribution" : "Encode",
          "evidence_paths" : [
-            "data/e4/DANKOGAI/Encode/evidence/stop-at-partial-code-unit-v5.45.5.json"
+            "data/e4/DANKOGAI/Encode/evidence/stop-at-partial-code-unit-v5.45.6.json"
          ],
          "index_path" : "data/e4/DANKOGAI/Encode/index.json",
          "native_files" : [

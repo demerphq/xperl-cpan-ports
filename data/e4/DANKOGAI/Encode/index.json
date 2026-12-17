@@ -17,7 +17,7 @@
           "patches": [
             {
               "path": "patches/stop-at-partial-code-unit.patch",
-              "sha256": "2213caa702ea49d6084bc2ecb0906472c34ce15d4e03eae95b006cfd2e0e8790"
+              "sha256": "ae7a70a70d5ee326fcd77e69fc24c2c3b6825b62a79848c750ae9e41ffde3646"
             }
           ],
           "recipes": []

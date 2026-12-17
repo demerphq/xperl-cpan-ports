@@ -1,8 +1,11 @@
 --- a/Unicode/Unicode.pm
 +++ b/Unicode/Unicode.pm
-@@ -5,6 +5,9 @@
+@@ -3,8 +3,11 @@
+ use strict;
+ use warnings;
  
- our $VERSION = '2.21';
+-our $VERSION = '2.21';
++our $VERSION = '2.21_01';
  
 +# XPerl revision of this module. See MODIFIED FOR XPERL in the documentation.
 +our $XPERL_VERSION = 1;

@@ -1,0 +1,18 @@
+{
+   "date" : "2026-12-17",
+   "interpreter" : "XPerl",
+   "patch_set_id" : "stop-at-partial-code-unit",
+   "patch_sha256" : "ae7a70a70d5ee326fcd77e69fc24c2c3b6825b62a79848c750ae9e41ffde3646",
+   "platform" : "linux/x86_64-linux",
+   "source_sha256" : "28a83ef0e6a9740326e9a3e4cc523b1f1129d7692e580a2005a6117c646dfca7",
+   "tests" : [
+      {
+         "command" : "git apply, then perl Makefile.PL && make -j4 && make -j4 test",
+         "files" : 45,
+         "result" : "pass",
+         "tests" : 7769
+      }
+   ],
+   "xperl_commit" : "5126363c176f2d4444c213eb541d64578dc402a4",
+   "xperl_version" : "v5.45.6"
+}
