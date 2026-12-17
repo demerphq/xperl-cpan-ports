@@ -3,6 +3,28 @@
   "distribution": "Sereal-Encoder",
   "releases": [
     {
+      "cpan_path": "Y/YV/YVES/Sereal-Encoder-7.012.tar.gz",
+      "patch_sets": [
+        {
+          "id": "core-warnings-7.012",
+          "patches": [
+            {
+              "path": "patches/core-warnings-7.012.patch",
+              "sha256": "c09f7879b3dea3a0921029ac8a8170bfcebf6d01bd1a861f0a1b958b351767bd"
+            }
+          ],
+          "purpose": "compatibility",
+          "recipes": [],
+          "xperl": {
+            "max_exclusive": "v5.46.0",
+            "min_inclusive": "v5.45.6"
+          }
+        }
+      ],
+      "source_sha256": "0c36adc9345a4396f7ac0112f158b8c1934a0db2086bb57d4c9d1f03e003e460",
+      "version": "7.012"
+    },
+    {
       "version": "7.001",
       "cpan_path": "Y/YV/YVES/Sereal-Encoder-7.001.tar.gz",
       "source_sha256": "e3917f070e570a5743ea75a7677ba33596de7f1ab9ee25b6aa4e348d4f5d1d52",

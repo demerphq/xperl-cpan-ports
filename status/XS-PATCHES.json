@@ -917,6 +917,28 @@
       },
       {
          "author" : "YVES",
+         "distribution" : "Sereal-Decoder",
+         "evidence_paths" : [
+            "data/23/YVES/Sereal-Decoder/evidence/core-warnings-7.012-v5.45.6.json"
+         ],
+         "index_path" : "data/23/YVES/Sereal-Decoder/index.json",
+         "native_files" : [
+            "Decoder.xs",
+            "snappy/csnappy_decompress.c",
+            "srl_common.h",
+            "srl_decoder.c",
+            "srl_reader.h",
+            "srl_reader_decompress.h"
+         ],
+         "patch_paths" : [
+            "data/23/YVES/Sereal-Decoder/patches/core-warnings-7.012.patch"
+         ],
+         "patch_set" : "core-warnings-7.012",
+         "recipes" : [],
+         "version" : "7.012"
+      },
+      {
+         "author" : "YVES",
          "distribution" : "Sereal-Encoder",
          "evidence_paths" : [
             "data/de/YVES/Sereal-Encoder/evidence/xperl-hash-entries-v5.45.5.json"
@@ -952,6 +974,28 @@
             "hash-entry-traversal-v1"
          ],
          "version" : "7.001"
+      },
+      {
+         "author" : "YVES",
+         "distribution" : "Sereal-Encoder",
+         "evidence_paths" : [
+            "data/de/YVES/Sereal-Encoder/evidence/core-warnings-7.012-v5.45.6.json"
+         ],
+         "index_path" : "data/de/YVES/Sereal-Encoder/index.json",
+         "native_files" : [
+            "Encoder.xs",
+            "snappy/csnappy_decompress.c",
+            "srl_common.h",
+            "srl_encoder.c",
+            "srl_reader.h",
+            "srl_reader_decompress.h"
+         ],
+         "patch_paths" : [
+            "data/de/YVES/Sereal-Encoder/patches/core-warnings-7.012.patch"
+         ],
+         "patch_set" : "core-warnings-7.012",
+         "recipes" : [],
+         "version" : "7.012"
       },
       {
          "author" : "DCON",

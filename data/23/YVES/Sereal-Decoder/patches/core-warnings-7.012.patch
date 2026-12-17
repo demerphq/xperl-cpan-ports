@@ -1,0 +1,162 @@
+diff --git a/Decoder.xs b/Decoder.xs
+index 01a4fff6..b54db6ac 100644
+--- a/Decoder.xs
++++ b/Decoder.xs
+@@ -603,7 +603,7 @@ BOOT:
+         /* Perl borrows this descriptor; it must outlive every interpreter. */
+         static const XOP xop = {
+             XOPf_xop_name | XOPf_xop_desc | XOPf_xop_class,
+-            "sereal_decode_with_object", "sereal_decode_with_object", OA_UNOP
++            "sereal_decode_with_object", "sereal_decode_with_object", OA_UNOP, SRL_XOP_CALLBACKS
+         };
+         Perl_custom_op_register(aTHX_ THX_pp_sereal_decode, &xop);
+     }
+@@ -682,7 +682,7 @@ BOOT:
+     {
+         static const XOP xop = {
+             XOPf_xop_name | XOPf_xop_desc | XOPf_xop_class,
+-            "scalar_looks_like_sereal", "scalar_looks_like_sereal", OA_UNOP
++            "scalar_looks_like_sereal", "scalar_looks_like_sereal", OA_UNOP, SRL_XOP_CALLBACKS
+         };
+         Perl_custom_op_register(aTHX_ THX_pp_looks_like_sereal, &xop);
+     }
+@@ -712,9 +712,9 @@ BOOT:
+         {
+             static const XOP xops[2] = {
+                 { XOPf_xop_name | XOPf_xop_desc | XOPf_xop_class,
+-                  "get_sereal_checksum", "get_sereal_checksum", OA_UNOP },
++                  "get_sereal_checksum", "get_sereal_checksum", OA_UNOP, SRL_XOP_CALLBACKS },
+                 { XOPf_xop_name | XOPf_xop_desc | XOPf_xop_class,
+-                  "validate_sereal_checksum", "validate_sereal_checksum", OA_UNOP }
++                  "validate_sereal_checksum", "validate_sereal_checksum", OA_UNOP, SRL_XOP_CALLBACKS }
+             };
+             Perl_custom_op_register(aTHX_ checksum_i ? THX_pp_validate_sereal_checksum : THX_pp_get_sereal_checksum, &xops[checksum_i]);
+         }
+diff --git a/srl_decoder.c b/srl_decoder.c
+index e83dabd5..9cfad184 100644
+--- a/srl_decoder.c
++++ b/srl_decoder.c
+@@ -3092,6 +3092,7 @@ srl_read_object(pTHX_ srl_decoder_t *dec, SV* into, U8 obj_tag, int read_class_n
+      * which callers can look up by its offset. */
+     if (read_class_name_only) return;
+ #else
++    (void)read_class_name_only;
+     assert(into != NULL);
+     assert(obj_tag != 0);
+ #endif
+diff --git a/snappy/csnappy_decompress.c b/snappy/csnappy_decompress.c
+index 14e415fc..e8ba3830 100644
+--- a/snappy/csnappy_decompress.c
++++ b/snappy/csnappy_decompress.c
+@@ -262,11 +262,11 @@ struct SnappyArrayWriter {
+ };
+ 
+ static INLINE int
+-SAW__AppendFastPath(struct SnappyArrayWriter *this,
++SAW__AppendFastPath(struct SnappyArrayWriter *writer,
+ 		    const char *ip, uint32_t len)
+ {
+-	char *op = this->op;
+-	const uint32_t space_left = this->op_limit - op;
++	char *op = writer->op;
++	const uint32_t space_left = writer->op_limit - op;
+ 	if (likely(space_left >= 16)) {
+ 		UnalignedCopy64(ip, op);
+ 		UnalignedCopy64(ip + 8, op + 8);
+@@ -275,31 +275,31 @@ SAW__AppendFastPath(struct SnappyArrayWriter *this,
+ 			return CSNAPPY_E_OUTPUT_OVERRUN;
+ 		memcpy(op, ip, len);
+ 	}
+-	this->op = op + len;
++	writer->op = op + len;
+ 	return CSNAPPY_E_OK;
+ }
+ 
+ static INLINE int
+-SAW__Append(struct SnappyArrayWriter *this,
++SAW__Append(struct SnappyArrayWriter *writer,
+ 	    const char *ip, uint32_t len)
+ {
+-	char *op = this->op;
+-	const uint32_t space_left = this->op_limit - op;
++	char *op = writer->op;
++	const uint32_t space_left = writer->op_limit - op;
+         if (unlikely(space_left < len))
+ 		return CSNAPPY_E_OUTPUT_OVERRUN;
+ 	memcpy(op, ip, len);
+-	this->op = op + len;
++	writer->op = op + len;
+ 	return CSNAPPY_E_OK;
+ }
+ 
+ static INLINE int
+-SAW__AppendFromSelf(struct SnappyArrayWriter *this,
++SAW__AppendFromSelf(struct SnappyArrayWriter *writer,
+ 		    uint32_t offset, uint32_t len)
+ {
+-	char *op = this->op;
+-	const uint32_t space_left = this->op_limit - op;
++	char *op = writer->op;
++	const uint32_t space_left = writer->op_limit - op;
+ 	/* -1u catches offset==0 */
+-	if (op - this->base <= offset - 1u)
++	if (op - writer->base <= offset - 1u)
+ 		return CSNAPPY_E_DATA_MALFORMED;
+ 	/* Fast path, used for the majority (70-80%) of dynamic invocations. */
+ 	if (len <= 16 && offset >= 8 && space_left >= 16) {
+@@ -312,7 +312,7 @@ SAW__AppendFromSelf(struct SnappyArrayWriter *this,
+ 			return CSNAPPY_E_OUTPUT_OVERRUN;
+ 		IncrementalCopy(op - offset, op, len);
+ 	}
+-	this->op = op + len;
++	writer->op = op + len;
+ 	return CSNAPPY_E_OK;
+ }
+ 
+diff --git a/srl_common.h b/srl_common.h
+index a5159422..089e13d8 100644
+--- a/srl_common.h
++++ b/srl_common.h
+@@ -5,6 +5,12 @@
+ #include <string.h>
+ #include <float.h>
+ 
++#ifdef XOPf_xop_dump
++#  define SRL_XOP_CALLBACKS NULL, NULL
++#else
++#  define SRL_XOP_CALLBACKS NULL
++#endif
++
+ /* Legacy quadmath packets use the host byte order for their complete
+  * binary128 payload. Reversing its bytes on a big-endian host normalizes
+  * that payload for the portable converter. This operation is symmetric,
+diff --git a/srl_reader.h b/srl_reader.h
+index 4fc2f2ff..bf0f9472 100644
+--- a/srl_reader.h
++++ b/srl_reader.h
+@@ -36,9 +36,9 @@
+ } STMT_END
+ 
+ #define SRL_RDR_ASSERT_SPACE(buf, len, msg) STMT_START {                       \
+-    if (expect_false(                                                          \
+-         ((ptrdiff_t)SRL_RDR_SPACE_LEFT((buf)) < (ptrdiff_t)(len)) ||          \
+-         ((ptrdiff_t)(len) < 0)))                                              \
++    const ptrdiff_t srl_needed = (ptrdiff_t)(len);                             \
++    if (expect_false(srl_needed < 0 ||                                         \
++                     SRL_RDR_SPACE_LEFT(buf) < srl_needed))                    \
+     {                                                                          \
+         SRL_RDR_ERRORf3((buf), "Unexpected termination of packet%s, "          \
+                         "want %"UVuf" bytes, only have %"IVdf" available",     \
+diff --git a/srl_reader_decompress.h b/srl_reader_decompress.h
+index 9f0dd180..3e3dbde9 100644
+--- a/srl_reader_decompress.h
++++ b/srl_reader_decompress.h
+@@ -55,7 +55,7 @@ srl_realloc_empty_buffer(pTHX_ srl_reader_buffer_t *buf,
+                          const STRLEN header_len,
+                          const STRLEN body_len,
+                          const STRLEN compressed_len,
+-                         char *compression_type,
++                         const char *compression_type,
+                          size_t max_uncompressed_size)
+ {
+     SV *b_sv;

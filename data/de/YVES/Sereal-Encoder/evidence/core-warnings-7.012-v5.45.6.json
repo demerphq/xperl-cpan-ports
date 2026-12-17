@@ -1,0 +1,21 @@
+{
+   "date" : "2026-12-17",
+   "environment" : {
+      "SEREAL_USE_BUNDLED_LIBS" : 1
+   },
+   "interpreter" : "XPerl",
+   "patch_set_id" : "core-warnings-7.012",
+   "patch_sha256" : "c09f7879b3dea3a0921029ac8a8170bfcebf6d01bd1a861f0a1b958b351767bd",
+   "platform" : "linux/x86_64-linux",
+   "source_sha256" : "0c36adc9345a4396f7ac0112f158b8c1934a0db2086bb57d4c9d1f03e003e460",
+   "tests" : [
+      {
+         "command" : "git apply, then perl Makefile.PL && make -j4 && make -j4 test",
+         "files" : 90,
+         "result" : "pass",
+         "tests" : 52529
+      }
+   ],
+   "xperl_commit" : "5126363c176f2d4444c213eb541d64578dc402a4",
+   "xperl_version" : "v5.45.6"
+}
